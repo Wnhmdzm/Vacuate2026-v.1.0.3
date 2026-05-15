@@ -1,0 +1,6 @@
+{
+  "name": "Vacuate",
+  "description": "An emergency evacuation and assembly management system with real-time tracking, QR scanning, and automated alerts.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}

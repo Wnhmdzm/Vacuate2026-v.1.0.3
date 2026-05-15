@@ -1,0 +1,17 @@
+{
+  "name": "Vacuate - Emergency Management",
+  "short_name": "Vacuate",
+  "description": "Professional emergency evacuation and assembly tracking system.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#DC2626",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/1161/1161388.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

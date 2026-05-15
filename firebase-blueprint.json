@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores details about personnel and managers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "manager", "staff"] },
+        "qrCode": { "type": "string" },
+        "qrExpiresAt": { "type": "number" },
+        "lastScannedAt": { "type": "number" },
+        "isPresent": { "type": "boolean" },
+        "organizationId": { "type": "string" }
+      },
+      "required": ["id", "name", "email", "role", "organizationId"]
+    },
+    "AttendanceRecord": {
+      "title": "Attendance Record",
+      "description": "Logs each time a user is scanned into an assembly point.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "scannedAt": { "type": "number" },
+        "scannedBy": { "type": "string" },
+        "method": { "type": "string", "enum": ["qr", "manual"] },
+        "organizationId": { "type": "string" },
+        "eventId": { "type": "string" }
+      },
+      "required": ["id", "userId", "scannedAt", "scannedBy", "method", "organizationId"]
+    },
+    "EmergencyEvent": {
+      "title": "Emergency Event",
+      "description": "Represents an active or past evacuation drill or real event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "type": "string", "enum": ["drill", "real"] },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "createdAt": { "type": "number" },
+        "completedAt": { "type": "number" },
+        "totalMembers": { "type": "number" },
+        "scannedMembers": { "type": "number" },
+        "organizationId": { "type": "string" }
+      },
+      "required": ["id", "title", "type", "status", "createdAt", "organizationId"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Stores organization settings and subscription status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "plan": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "name", "plan", "ownerId"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Stores system activity logs for compliance and reporting.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "organizationId": { "type": "string" }
+      },
+      "required": ["id", "userId", "userName", "action", "timestamp", "organizationId"]
+    },
+    "PaymentRecord": {
+      "title": "Payment Record",
+      "description": "Stores details about Wise bank transfers for plan upgrades.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "plan": { "type": "string" },
+        "amount": { "type": "string" },
+        "reference": { "type": "string" },
+        "txId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "failed"] },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["id", "plan", "amount", "txId", "status", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": "Organization",
+      "description": "Top-level organization data."
+    },
+    "/organizations/{orgId}/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Users belonging to an organization."
+    },
+    "/organizations/{orgId}/events/{eventId}": {
+      "schema": "EmergencyEvent",
+      "description": "Emergency events for an organization."
+    },
+    "/organizations/{orgId}/attendance/{recordId}": {
+      "schema": "AttendanceRecord",
+      "description": "Attendance logs."
+    },
+    "/organizations/{orgId}/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "System activity logs."
+    },
+    "/organizations/{orgId}/payments/{paymentId}": {
+      "schema": "PaymentRecord",
+      "description": "Payment verification records."
+    }
+  }
+}

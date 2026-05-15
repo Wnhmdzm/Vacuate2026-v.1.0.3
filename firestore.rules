@@ -1,0 +1,173 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Role checks
+    function isDeveloper() {
+      return isSignedIn() && request.auth.token.email == "wanahmadzaimwr99@gmail.com";
+    }
+
+    function getUserData(orgId, userId) {
+      return get(/databases/$(database)/documents/organizations/$(orgId)/users/$(userId)).data;
+    }
+
+    function isOrgManager(orgId) {
+      return (isSignedIn() && getUserData(orgId, request.auth.uid).role == 'manager') || isDeveloper();
+    }
+
+    function isOrgMember(orgId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/organizations/$(orgId)/users/$(request.auth.uid));
+    }
+
+    // --- Collection Rules ---
+
+    match /organizations/{orgId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (request.auth.uid == orgId || isDeveloper());
+      
+      // Allow developer global access to subcollections
+      match /{allSubcollections=**} {
+        allow read: if isSignedIn() && (request.auth.uid == orgId || isDeveloper());
+        allow write: if isDeveloper();
+      }
+
+      function isValidOrg(data) {
+        return data.keys().hasAll(['id', 'name', 'plan', 'ownerId', 'createdAt']) &&
+               data.id is string && data.id.size() <= 64 &&
+               data.name is string && data.name.size() <= 100 &&
+               data.plan in ['Free Trial', 'Core 30', 'Pro 50', 'Growth 100', 'custom'] &&
+               data.ownerId == request.auth.uid &&
+               data.createdAt is number;
+      }
+
+      allow create: if isEmailVerified() && isValidId(orgId) && isValidOrg(incoming());
+      
+      allow update: if isEmailVerified() && isOrgManager(orgId) && (
+        isDeveloper() || (
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'plan', 'lastActivityAt'])
+        )
+      );
+
+      // 1. Users Collection
+      match /users/{userId} {
+        function isValidUser(data) {
+          return data.keys().hasAll(['id', 'name', 'email', 'role', 'organizationId', 'isPresent']) &&
+                 data.id == userId &&
+                 data.name is string && data.name.size() <= 100 &&
+                 data.email is string && data.email.size() <= 100 &&
+                 data.role in ['admin', 'manager', 'staff'] &&
+                 data.organizationId == orgId &&
+                 data.isPresent is bool;
+        }
+
+        allow get: if isSignedIn() && (request.auth.uid == userId || isOrgManager(orgId));
+        allow list: if isSignedIn(); // Allow listing for bootstrapping check
+
+        allow create: if isEmailVerified() && (request.auth.uid == userId || isOrgManager(orgId)) && isValidUser(incoming());
+        allow update: if isEmailVerified() && (
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'isPresent', 'lastScannedAt'])) ||
+          (isOrgManager(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'isPresent', 'lastScannedAt']))
+        ) && incoming().id == existing().id && incoming().organizationId == existing().organizationId;
+        allow delete: if isEmailVerified() && isOrgManager(orgId);
+      }
+
+      // 2. Events Collection
+      match /events/{eventId} {
+        function isValidEvent(data) {
+          return data.keys().hasAll(['id', 'title', 'type', 'status', 'createdAt', 'organizationId']) &&
+                 data.id == eventId &&
+                 data.title is string && data.title.size() <= 200 &&
+                 data.type in ['drill', 'real'] &&
+                 data.status in ['active', 'completed'] &&
+                 data.createdAt is number &&
+                 data.organizationId == orgId;
+        }
+
+        allow read: if isSignedIn() && isOrgMember(orgId);
+        allow create: if isEmailVerified() && isOrgManager(orgId) && isValidEvent(incoming());
+        allow delete: if isEmailVerified() && isOrgManager(orgId);
+        allow update: if isEmailVerified() && isOrgManager(orgId) && 
+                        incoming().diff(existing()).affectedKeys().hasAny(['status', 'completedAt', 'scannedMembers', 'totalMembers']) &&
+                        incoming().organizationId == existing().organizationId;
+      }
+
+      // 3. Attendance Collection
+      match /attendance/{recordId} {
+        function isValidAttendance(data) {
+          return data.keys().hasAll(['id', 'userId', 'scannedAt', 'scannedBy', 'method', 'organizationId']) &&
+                 data.userId is string &&
+                 data.scannedAt is number &&
+                 data.scannedBy == request.auth.uid &&
+                 data.method in ['qr', 'manual'] &&
+                 data.organizationId == orgId;
+        }
+
+        allow read: if isSignedIn() && isOrgMember(orgId);
+        allow create: if isEmailVerified() && isOrgManager(orgId) && isValidAttendance(incoming());
+        allow delete: if isEmailVerified() && isOrgManager(orgId);
+      }
+
+      // 4. Audit Logs Collection
+      match /audit_logs/{logId} {
+        function isValidAuditLog(data) {
+          return data.keys().hasAll(['id', 'userId', 'userName', 'action', 'details', 'timestamp', 'organizationId']) &&
+                 data.userId == request.auth.uid &&
+                 data.timestamp is number &&
+                 data.timestamp <= request.time.toMillis() &&
+                 data.timestamp > request.time.toMillis() - 300000 && // Within 5 minutes
+                 data.organizationId == orgId;
+        }
+
+        allow read: if isEmailVerified() && isOrgManager(orgId);
+        allow create: if isEmailVerified() && isValidAuditLog(incoming());
+        allow delete: if isEmailVerified() && isOrgManager(orgId);
+      }
+
+      // 5. Payments Collection
+      match /payments/{paymentId} {
+        function isValidPayment(data) {
+          return data.keys().hasAll(['id', 'plan', 'amount', 'txId', 'status', 'timestamp', 'reference']) &&
+                 data.id == paymentId &&
+                 data.plan is string &&
+                 data.amount is string &&
+                 data.txId is string && data.txId.size() <= 256 &&
+                 data.status == 'pending_verification' &&
+                 data.timestamp is number &&
+                 data.reference is string;
+        }
+
+        allow read: if isEmailVerified() && isOrgManager(orgId);
+        allow create: if isEmailVerified() && isOrgManager(orgId) && isValidPayment(incoming());
+        allow update, delete: if false; 
+      }
+    }
+  }
+}
